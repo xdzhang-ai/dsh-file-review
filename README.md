@@ -96,6 +96,8 @@ dsh plugin --profile web add github:xdzhang-ai/dsh-file-review
 dsh plugin --profile web update dsh-file-review
 ```
 
+Git-hosted installs build from source on install, and pnpm only runs that build once the exact commit is allowed. If an update is refused with `ERR_PNPM_GIT_DEP_PREPARE_NOT_ALLOWED`, copy the `dsh-file-review@https://codeload.github.com/...` key it prints into `allowBuilds` in the profile's `pnpm-workspace.yaml`, then run the update again.
+
 ## Uninstall the plugin
 
 ```sh

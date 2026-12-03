@@ -96,6 +96,8 @@ dsh plugin --profile web add github:xdzhang-ai/dsh-file-review
 dsh plugin --profile web update dsh-file-review
 ```
 
+从 GitHub 安装时会在安装阶段从源码构建，而 pnpm 只对明确放行的提交执行构建。若更新时报 `ERR_PNPM_GIT_DEP_PREPARE_NOT_ALLOWED`，把它打印的 `dsh-file-review@https://codeload.github.com/...` 键加到 profile 的 `pnpm-workspace.yaml` 的 `allowBuilds` 下，再重新更新。
+
 ## 卸载插件
 
 ```sh
