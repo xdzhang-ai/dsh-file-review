@@ -648,6 +648,17 @@
   color: var(--dsw-static-neutral-00, #fff);
 }
 
+/* A run the diff only counted: the payload never carried its text, so the
+   banner reads it back on demand instead of pretending to be a local toggle. */
+.unifiedOmittedRun:disabled {
+  cursor: progress;
+}
+
+.unifiedOmittedRun[data-context-run='unavailable'] {
+  cursor: default;
+  color: var(--fr-accent);
+}
+
 .unifiedGap:focus-visible {
   outline: 2px solid var(--fr-accent);
   outline-offset: -2px;

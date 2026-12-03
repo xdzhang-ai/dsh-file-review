@@ -18,13 +18,14 @@ describe('package identity', () => {
     expect(patch).not.toContain('@deepseek-ai/dsh-file-review')
   })
 
-  // 验证服务端和客户端的远程接口使用统一包名，且状态查询与修改接口标识一致。
+  // 验证服务端和客户端的远程接口使用统一包名，且状态查询、修改与上下文读取接口标识一致。
   it('uses the manifest package name throughout both Typert contributions', () => {
     expect(TYPERT.package).toBe(manifest.name)
     expect(TYPERT_REMOTE.package).toBe(manifest.name)
     expect(FILE_REVIEW_INVOCATIONS.map(({ id }) => id)).toEqual([
       `${manifest.name}#fileReview/status`,
       `${manifest.name}#fileReview/apply`,
+      `${manifest.name}#fileReview/context`,
     ])
     expect(JSON.stringify(FILE_REVIEW_INVOCATIONS)).not.toContain('@deepseek-ai/dsh-file-review')
   })

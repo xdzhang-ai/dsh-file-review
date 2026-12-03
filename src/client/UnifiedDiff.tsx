@@ -8,6 +8,7 @@ import {
   type IntralineSegment,
 } from './intraline-diff.ts'
 import type { DiffLineAnchor } from './review-comments.ts'
+import type { FileReviewContextRequest, FileReviewContextResult } from '../change-types.ts'
 import css from './UnifiedDiff.module.css'
 import { DEFAULT_DIFF_LAYOUT, type DiffLayout } from '../settings-contract.ts'
 
@@ -21,6 +22,10 @@ export interface UnifiedDiffLabels {
   readonly copied: string
   readonly showUnchanged: (count: number) => string
   readonly hideUnchanged: (count: number) => string
+  /** Shown while a collapsed run is being read back from disk. */
+  readonly loadingUnchanged?: string | undefined
+  /** Shown when the file moved on and a collapsed run can no longer be trusted. */
+  readonly unavailableUnchanged?: string | undefined
   readonly addComment?: (line: number) => string
   readonly editComment?: (line: number) => string
   readonly commentPlaceholder?: string
@@ -93,6 +98,14 @@ interface UnifiedHunk {
   readonly added: number
   readonly removed: number
   readonly unchangedBefore: number
+  /** Collapsed run between two hunks, addressed on the current file when known. */
+  readonly omitted?:
+    | {
+        readonly count: number
+        /** 1-based first line of the run on the current (post-change) file. */
+        readonly start: number
+      }
+    | undefined
 }
 
 const COMMENT_EDITOR_MIN_HEIGHT = 52
@@ -178,6 +191,13 @@ export interface UnifiedDiffProps {
   readonly commentFor?: ((anchor: DiffLineAnchor) => string | undefined) | undefined
   readonly onCommentChange?: ((anchor: DiffLineAnchor, body: string) => void) | undefined
   readonly onCommentDelete?: ((anchor: DiffLineAnchor) => void) | undefined
+  /**
+   * Read a collapsed run between two hunks from disk. Without it the run stays
+   * a count-only banner, because the diff payload never carries its text.
+   */
+  readonly loadUnchanged?:
+    | ((request: FileReviewContextRequest) => Promise<FileReviewContextResult>)
+    | undefined
 }
 
 /** Expand one recorded hunk into renderable lines without inventing missing coordinates. */
@@ -301,6 +321,10 @@ function buildHunks(diffs: readonly DiffHunk[], contextLines: number): UnifiedHu
     previousPath = diff.path
     previousOldEnd = oldStart + oldCount
     previousNewEnd = newStart + newCount
+    const omitted =
+      unchangedBefore > 0 && diff.newStart !== undefined
+        ? { count: unchangedBefore, start: diff.newStart - unchangedBefore }
+        : undefined
     return {
       lines,
       rows: collapsedRows(lines, contextLines, index),
@@ -308,6 +332,7 @@ function buildHunks(diffs: readonly DiffHunk[], contextLines: number): UnifiedHu
       added: lines.filter((line) => line.kind === 'add').length,
       removed: lines.filter((line) => line.kind === 'del').length,
       unchangedBefore,
+      omitted,
     }
   })
 }
@@ -395,9 +420,14 @@ export function UnifiedDiff({
   commentFor,
   onCommentChange,
   onCommentDelete,
+  loadUnchanged,
 }: UnifiedDiffProps) {
   const hunks = useMemo(() => buildHunks(diffs, contextLines), [contextLines, diffs])
   const [expandedGaps, setExpandedGaps] = useState<ReadonlySet<string>>(() => new Set())
+  /** Runs read back from disk, keyed by hunk index. */
+  const [loadedRuns, setLoadedRuns] = useState<ReadonlyMap<number, UnifiedGap>>(() => new Map())
+  const [pendingRuns, setPendingRuns] = useState<ReadonlySet<number>>(() => new Set())
+  const [failedRuns, setFailedRuns] = useState<ReadonlyMap<number, string>>(() => new Map())
   const [copied, setCopied] = useState(false)
   const [editing, setEditing] = useState<string | null>(null)
   const [commentDraft, setCommentDraft] = useState('')
@@ -612,6 +642,61 @@ export function UnifiedDiff({
         : labels.showUnchanged(row.lines.length)}
     </button>
   )
+
+  /**
+   * Expand a run the payload only counted: read its text once from disk, then
+   * render it through the ordinary gap so both layouts stay identical.
+   */
+  const loadRun = (
+    hunkIndex: number,
+    diff: DiffHunk,
+    omitted: { readonly count: number; readonly start: number },
+  ) => {
+    if (loadUnchanged === undefined || pendingRuns.has(hunkIndex)) return
+    const oldStart = diff.oldStart === undefined ? omitted.start : diff.oldStart - omitted.count
+    setPendingRuns((current) => new Set(current).add(hunkIndex))
+    void loadUnchanged({ path: diff.path, start: omitted.start, count: omitted.count })
+      .then((result) => {
+        if (result.state !== 'ok') {
+          setFailedRuns((current) =>
+            new Map(current).set(hunkIndex, labels.unavailableUnchanged ?? 'Unavailable'),
+          )
+          return
+        }
+        const gap: UnifiedGap = {
+          kind: 'gap',
+          id: `run:${hunkIndex}`,
+          lines: result.lines.map((text, index) => ({
+            rowIndex: index,
+            kind: 'context' as const,
+            oldNumber: oldStart + index,
+            newNumber: omitted.start + index,
+            text,
+          })),
+        }
+        setLoadedRuns((current) => new Map(current).set(hunkIndex, gap))
+        setFailedRuns((current) => {
+          if (!current.has(hunkIndex)) return current
+          const next = new Map(current)
+          next.delete(hunkIndex)
+          return next
+        })
+        setExpandedGaps((current) => new Set(current).add(gap.id))
+      })
+      .catch(() => {
+        setFailedRuns((current) =>
+          new Map(current).set(hunkIndex, labels.unavailableUnchanged ?? 'Unavailable'),
+        )
+      })
+      .finally(() => {
+        setPendingRuns((current) => {
+          const next = new Set(current)
+          next.delete(hunkIndex)
+          return next
+        })
+      })
+  }
+
   return (
     <div
       className={`${css.unifiedBlock} ${showFileHeaders ? '' : css.unifiedEmbedded} ${className ?? ''}`}
@@ -629,9 +714,14 @@ export function UnifiedDiff({
         previousPath = diff.path
         const total = totals.get(diff.path) ?? { added: 0, removed: 0 }
         const hunk = hunks[hunkIndex]
-        const rows = (hunk?.rows ?? []).flatMap<UnifiedRow>((row) =>
-          row.kind === 'gap' && expandedGaps.has(row.id) ? [row, ...row.lines] : [row],
-        )
+        const run = hunk?.omitted
+        const loadedRun = loadedRuns.get(hunkIndex)
+        const rows: UnifiedRow[] = [
+          ...(loadedRun !== undefined && expandedGaps.has(loadedRun.id) ? loadedRun.lines : []),
+          ...(hunk?.rows ?? []).flatMap<UnifiedRow>((row) =>
+            row.kind === 'gap' && expandedGaps.has(row.id) ? [row, ...row.lines] : [row],
+          ),
+        ]
         const pairs = layout === 'split' ? splitRows(rows) : []
         return (
           <section key={`${diff.path}:${hunkIndex}`} className={css.unifiedFile}>
@@ -648,12 +738,28 @@ export function UnifiedDiff({
               </div>
             ) : null}
             <div className={`${css.unifiedBody} ${wordWrap ? css.unifiedBodyWrap : ''}`}>
-              {(hunk?.unchangedBefore ?? 0) > 0 && (
-                <div className={css.unifiedOmitted}>
-                  <span aria-hidden="true">↕</span>
-                  {labels.showUnchanged(hunk?.unchangedBefore ?? 0)}
-                </div>
-              )}
+              {(hunk?.unchangedBefore ?? 0) > 0 &&
+                (loadedRun !== undefined ? (
+                  renderGap(loadedRun)
+                ) : loadUnchanged !== undefined && run !== undefined ? (
+                  <button
+                    type="button"
+                    className={`${css.unifiedGap} ${css.unifiedOmittedRun}`}
+                    disabled={pendingRuns.has(hunkIndex)}
+                    data-context-run={failedRuns.has(hunkIndex) ? 'unavailable' : 'idle'}
+                    onClick={() => loadRun(hunkIndex, diff, run)}
+                  >
+                    {failedRuns.get(hunkIndex) ??
+                      (pendingRuns.has(hunkIndex)
+                        ? (labels.loadingUnchanged ?? '…')
+                        : labels.showUnchanged(run.count))}
+                  </button>
+                ) : (
+                  <div className={css.unifiedOmitted}>
+                    <span aria-hidden="true">↕</span>
+                    {labels.showUnchanged(hunk?.unchangedBefore ?? 0)}
+                  </div>
+                ))}
               {layout === 'split' ? (
                 <div className={css.splitGrid}>
                   {(['left', 'right'] as const).map((side) => (
@@ -705,11 +811,19 @@ export function UnifiedDiff({
                   ))}
                 </div>
               ) : (
-                rows.map((row) =>
+                // Row indexes restart per hunk and per read-back run, so the key
+                // carries the hunk and the row's position too.
+                rows.map((row, position) =>
                   row.kind === 'gap'
                     ? renderGap(row)
                     : hunk !== undefined
-                      ? renderLine(diff, hunk, hunkIndex, row, String(row.rowIndex))
+                      ? renderLine(
+                          diff,
+                          hunk,
+                          hunkIndex,
+                          row,
+                          `${hunkIndex}:${position}:${row.rowIndex}`,
+                        )
                       : null,
                 )
               )}

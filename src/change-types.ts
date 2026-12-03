@@ -56,3 +56,22 @@ export interface FileReviewFileResult {
 export interface FileReviewResult {
   readonly files: readonly FileReviewFileResult[]
 }
+
+/**
+ * One run of unchanged lines the review only knows as a count, addressed on the
+ * current (post-change) file so the Host can hand the text back for expansion.
+ */
+export interface FileReviewContextRequest {
+  readonly path: string
+  /** 1-based first line of the run on the current file. */
+  readonly start: number
+  /** Number of lines the run claims to cover. */
+  readonly count: number
+}
+
+/** Outcome of one unchanged-run read; `stale` means the file no longer matches. */
+export interface FileReviewContextResult {
+  readonly state: 'ok' | 'stale' | 'missing' | 'error'
+  readonly lines: readonly string[]
+  readonly reason?: string | undefined
+}

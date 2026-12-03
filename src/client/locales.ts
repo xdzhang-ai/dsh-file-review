@@ -57,6 +57,8 @@ export const en = {
   'review.copied': 'Copied',
   'review.showUnchanged': '{count} unchanged lines',
   'review.hideUnchanged': 'Hide {count} unchanged lines',
+  'review.loadingUnchanged': 'Reading unchanged lines…',
+  'review.unavailableUnchanged': 'These lines changed since the turn and cannot be expanded here.',
   'review.stats': '{added} lines added, {removed} lines removed',
   'review.unavailable':
     'No reconstructable diff is available for this change. You can still open the current file.',
@@ -138,6 +140,8 @@ export const zh: Record<DeliverablesKey, string> = {
   'review.copied': '已复制',
   'review.showUnchanged': '显示 {count} 行未更改内容',
   'review.hideUnchanged': '隐藏 {count} 行未更改内容',
+  'review.loadingUnchanged': '正在读取未更改内容…',
+  'review.unavailableUnchanged': '这些行在本轮之后已变化，无法在此展开。',
   'review.stats': '新增 {added} 行，删除 {removed} 行',
   'review.unavailable': '无法为此更改还原可审查的差异。你仍可打开当前文件。',
   'review.sidebarTargetUnavailable': '此审查目标无效或已不可用。',

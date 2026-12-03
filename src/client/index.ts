@@ -16,7 +16,12 @@ import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type { FileReviewRequest, FileReviewResult } from '../change-types.ts'
+import type {
+  FileReviewContextRequest,
+  FileReviewContextResult,
+  FileReviewRequest,
+  FileReviewResult,
+} from '../change-types.ts'
 import { TYPERT_REMOTE } from '../remote.ts'
 import {
   DEFAULT_WORD_WRAP,
@@ -117,21 +122,31 @@ export async function apply(ctx: ClientContext): Promise<() => Promise<void>> {
   const reviewRemoteFor = (sessionId: SessionId): FileReviewTabRuntime => {
     let remote = reviewRemotes.get(sessionId)
     if (remote !== undefined) return remote
-    const invoke = async (
-      method: 'status' | 'apply',
-      request: FileReviewRequest,
-    ): Promise<FileReviewResult> => {
+    const invoke = async <TRequest, TResult>(
+      method: 'status' | 'apply' | 'context',
+      request: TRequest,
+    ): Promise<TResult> => {
       const scope = sessions.scope(sessionId)
       if (scope === undefined) throw new Error('Session is unavailable')
       const fileReview = scope.get('remote.fileReview')
       if (fileReview === undefined) throw new Error('File review remote is unavailable')
-      const result = await fileReview[method](request)
+      const call = fileReview[method] as (
+        payload: TRequest,
+      ) => Promise<
+        | { readonly ok: true; readonly value: TResult }
+        | { readonly ok: false; readonly error: { readonly message: string } }
+      >
+      const result = await call(request)
       if (!result.ok) throw new Error(result.error.message)
       return result.value
     }
     remote = {
-      inspectChanges: (request) => invoke('status', request),
-      applyChanges: (request) => invoke('apply', request),
+      inspectChanges: (request: FileReviewRequest) =>
+        invoke<FileReviewRequest, FileReviewResult>('status', request),
+      applyChanges: (request: FileReviewRequest) =>
+        invoke<FileReviewRequest, FileReviewResult>('apply', request),
+      loadContext: (request: FileReviewContextRequest) =>
+        invoke<FileReviewContextRequest, FileReviewContextResult>('context', request),
       // Creating a review binding subscribes to composer-reference state. Keep
       // that work out of the Tab component's render path and only do
       // it when comments actually need reconciliation.

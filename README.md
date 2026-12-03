@@ -35,6 +35,7 @@ English · [简体中文](README.zh.md)
 4. Add comments to changed lines and ask the agent to continue making updates based on the feedback, or ask questions about the changes.
 5. Automatically wrap long text while reviewing. Enable it under Settings → Plugins → Plugin configuration → File review; it is disabled by default.
 6. Multilingual support — both English and Chinese are supported.
+7. The grey bars between distant hunks expand the unchanged lines they hide: the panel reads them back from the session workspace on demand, so a review never ships whole files just to show context.
 
 ## Compatibility
 
@@ -76,7 +77,7 @@ dsh web
 ## Install from source
 
 ```sh
-git clone https://github.com/left0ver/dsh-file-review.git
+git clone https://github.com/xdzhang-ai/dsh-file-review.git
 cd dsh-file-review
 pnpm install
 pnpm run build
@@ -86,7 +87,7 @@ dsh plugin --profile web add ${PWD}
 ## Install from GitHub repository
 
 ```sh
-dsh plugin --profile web add github:left0ver/dsh-file-review
+dsh plugin --profile web add github:xdzhang-ai/dsh-file-review
 ```
 
 ## Update the plugin

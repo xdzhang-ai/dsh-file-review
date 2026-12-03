@@ -21,6 +21,7 @@ import {
   type DiffLineAnchor,
   type UnifiedDiffStats,
 } from './UnifiedDiff.tsx'
+import type { FileReviewContextRequest, FileReviewContextResult } from '../change-types.ts'
 import type { ProducedFileReview } from './turn-deliverables.ts'
 import css from './ProducedFiles.module.css'
 
@@ -117,6 +118,10 @@ export interface ReviewContentProps extends PropsLocale<typeof NS> {
   readonly closingSeq: number
   readonly openFile: (path: string) => void
   readonly syncComments?: (() => void) | undefined
+  /** Read collapsed unchanged runs from disk; absent leaves the runs collapsed. */
+  readonly loadContext?:
+    | ((request: FileReviewContextRequest) => Promise<FileReviewContextResult>)
+    | undefined
   readonly wordWrap?: ObservableSnapshot<boolean> | undefined
   readonly settings?: ConfigForm<Config> | undefined
   readonly visible?: boolean | undefined
@@ -131,6 +136,7 @@ export function ReviewContent({
   closingSeq,
   openFile,
   syncComments,
+  loadContext,
   wordWrap: wordWrapSource = DEFAULT_WORD_WRAP_SOURCE,
   settings,
   visible = true,
@@ -439,6 +445,7 @@ export function ReviewContent({
                   showCopyButton={false}
                   showFileHeaders={false}
                   wordWrap={wordWrap}
+                  loadUnchanged={loadContext}
                   labels={{
                     before: t('review.before'),
                     after: t('review.after'),
@@ -446,6 +453,8 @@ export function ReviewContent({
                     copied: t('review.copied'),
                     showUnchanged: (count) => t('review.showUnchanged', { count: String(count) }),
                     hideUnchanged: (count) => t('review.hideUnchanged', { count: String(count) }),
+                    loadingUnchanged: t('review.loadingUnchanged'),
+                    unavailableUnchanged: t('review.unavailableUnchanged'),
                     addComment: (line) => t('review.commentAdd', { line: String(line) }),
                     editComment: (line) => t('review.commentEdit', { line: String(line) }),
                     commentPlaceholder: t('review.commentPlaceholder'),

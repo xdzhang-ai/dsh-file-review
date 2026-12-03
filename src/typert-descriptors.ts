@@ -59,7 +59,41 @@ const resultCodec = {
   create: () => resultSchema,
 }
 
-function descriptor(method: 'status' | 'apply'): InvocationDescriptor {
+const contextRequestSchema = z.object({
+  path: z.string(),
+  start: z.number().int().min(1),
+  count: z.number().int().min(0),
+})
+
+const contextResultSchema = z.object({
+  state: z.enum(['ok', 'stale', 'missing', 'error']),
+  lines: z.array(z.string()),
+  reason: z.string().optional(),
+})
+
+const contextRequestCodec = {
+  mode: 'strict' as const,
+  typeSymbol: `${PACKAGE_NAME}#FileReviewContextRequest`,
+  create: () => contextRequestSchema,
+}
+
+const contextResultCodec = {
+  mode: 'strict' as const,
+  typeSymbol: `${PACKAGE_NAME}#FileReviewContextResult`,
+  create: () => contextResultSchema,
+}
+
+/** Wire codecs for every Remote method the review panel can call. */
+const METHODS = {
+  status: { request: requestCodec, result: resultCodec },
+  apply: { request: requestCodec, result: resultCodec },
+  context: { request: contextRequestCodec, result: contextResultCodec },
+} as const
+
+type ReviewMethod = keyof typeof METHODS
+
+function descriptor(method: ReviewMethod): InvocationDescriptor {
+  const codecs = METHODS[method]
   return {
     id: `${PACKAGE_NAME}#fileReview/${method}`,
     service: 'fileReview',
@@ -79,14 +113,15 @@ function descriptor(method: 'status' | 'apply'): InvocationDescriptor {
         name: 'request',
         wire: 'request',
         source: 'json',
-        codec: requestCodec,
+        codec: codecs.request,
       },
     ],
-    result: resultCodec,
+    result: codecs.result,
   }
 }
 
 export const FILE_REVIEW_INVOCATIONS: readonly InvocationDescriptor[] = [
   descriptor('status'),
   descriptor('apply'),
+  descriptor('context'),
 ]

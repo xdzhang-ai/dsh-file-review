@@ -143,4 +143,40 @@ describe('安装配置中的 apply_patch', () => {
     })
     expect(result.isError).toBe(false)
   })
+
+  // 折叠的跨 hunk 行只有计数，面板按需回读时必须拿到与 1 基行号对齐的真实文本。
+  it('按 1 基行号回读折叠未更改行，并对越界和缺失文件返回稳定状态', async () => {
+    const { ctx, agent, root } = await host()
+    const service = ctx.get('fileReview') as FileReviewService | undefined
+    if (service === undefined) throw new Error('文件审查服务没有启动')
+    const body = Array.from({ length: 12 }, (_, index) => `line ${index + 1}`).join('\n')
+    const { result } = await executeTool(ctx, agent, 'apply_patch', {
+      input: `*** Begin Patch\n*** Add File: run.txt\n+${body.split('\n').join('\n+')}\n*** End Patch`,
+    })
+    expect(result.isError).toBe(false)
+
+    expect(await service.context(agent, { path: 'run.txt', start: 3, count: 2 })).toEqual({
+      state: 'ok',
+      lines: ['line 3', 'line 4'],
+    })
+    expect(await service.context(agent, { path: 'run.txt', start: 11, count: 4 })).toEqual({
+      state: 'stale',
+      lines: ['line 11', 'line 12'],
+    })
+    expect(await service.context(agent, { path: 'run.txt', start: 99, count: 2 })).toEqual({
+      state: 'stale',
+      lines: [],
+    })
+    expect(await service.context(agent, { path: 'missing.txt', start: 1, count: 2 })).toEqual({
+      state: 'missing',
+      lines: [],
+    })
+    await expect(
+      service.context(agent, { path: '../outside.txt', start: 1, count: 2 }),
+    ).resolves.toMatchObject({ state: 'error', lines: [] })
+    await expect(
+      service.context(agent, { path: 'run.txt', start: 0, count: 2 }),
+    ).resolves.toMatchObject({ state: 'error', lines: [] })
+    expect(await readFile(join(root, 'run.txt'), 'utf8')).toBe(`${body}\n`)
+  })
 })

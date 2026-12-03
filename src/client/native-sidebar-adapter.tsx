@@ -70,6 +70,7 @@ export function installNativeSidebarIntegration(
                 params={tab.navigation.params}
                 visible={tab.visible}
                 syncComments={runtimeFor(sessionId).syncComments}
+                loadContext={runtimeFor(sessionId).loadContext}
                 wordWrap={wordWrap}
                 settings={settings}
                 openFile={(path) => tab.actions.openResource(fileAddressFor(sessionId, cwd, path))}

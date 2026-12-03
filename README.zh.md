@@ -35,6 +35,7 @@
 4. 可对变更行添加评论，并让 Agent 根据评论内容继续修改，或者对该变更进行询问。
 5. 审查时支持长文本自动换行，可在“设置 → 插件 → 插件配置 → 文件审查”中开启，默认关闭。
 6. 多语言支持，包括中文和英文。
+7. 相隔较远的改动块之间那条灰色提示可以就地展开：面板按需从会话工作区读回被折叠的未更改行，不必为展示上下文把整份文件塞进变更记录。
 
 ## 兼容性声明
 
@@ -76,7 +77,7 @@ dsh web
 ## 从源码安装
 
 ```sh
-git clone https://github.com/left0ver/dsh-file-review.git
+git clone https://github.com/xdzhang-ai/dsh-file-review.git
 cd dsh-file-review
 pnpm install
 pnpm run build
@@ -86,7 +87,7 @@ dsh plugin --profile web add ${PWD}
 ## 从GitHub仓库进行安装
 
 ```sh
-dsh plugin --profile web add github:left0ver/dsh-file-review
+dsh plugin --profile web add github:xdzhang-ai/dsh-file-review
 ```
 
 ## 更新插件

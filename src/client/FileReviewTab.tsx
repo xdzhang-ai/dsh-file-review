@@ -8,7 +8,12 @@ import type { Config } from '../settings-contract.ts'
 import type { UiConversation } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type { FileReviewRequest, FileReviewResult } from '../change-types.ts'
+import type {
+  FileReviewContextRequest,
+  FileReviewContextResult,
+  FileReviewRequest,
+  FileReviewResult,
+} from '../change-types.ts'
 import { ReviewContent } from './ReviewContent.tsx'
 import { reviewsForClosing } from './turn-deliverables.ts'
 import type { NS } from './locales.ts'
@@ -26,6 +31,10 @@ export interface ReviewTarget {
 export interface FileReviewTabRuntime {
   readonly inspectChanges: (request: FileReviewRequest) => Promise<FileReviewResult>
   readonly applyChanges: (request: FileReviewRequest) => Promise<FileReviewResult>
+  /** Read one collapsed unchanged run from disk so the panel can expand it. */
+  readonly loadContext?:
+    | ((request: FileReviewContextRequest) => Promise<FileReviewContextResult>)
+    | undefined
   readonly syncComments?: (() => void) | undefined
 }
 
@@ -37,6 +46,9 @@ export interface FileReviewTabProps extends PropsLocale<typeof NS> {
   readonly params: unknown
   readonly visible: boolean
   readonly syncComments?: (() => void) | undefined
+  readonly loadContext?:
+    | ((request: FileReviewContextRequest) => Promise<FileReviewContextResult>)
+    | undefined
   readonly wordWrap: ObservableSnapshot<boolean>
   readonly settings?: ConfigForm<Config> | undefined
   readonly openFile: (path: string) => void
@@ -69,6 +81,7 @@ export function FileReviewTab({
   params,
   visible,
   syncComments,
+  loadContext,
   wordWrap,
   settings,
   openFile,
@@ -150,6 +163,7 @@ export function FileReviewTab({
         closingSeq={target.closingSeq}
         openFile={openFile}
         syncComments={syncComments}
+        loadContext={loadContext}
         wordWrap={wordWrap}
         settings={settings}
         visible={visible}

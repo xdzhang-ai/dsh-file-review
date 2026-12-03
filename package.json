@@ -1,6 +1,6 @@
 {
   "name": "dsh-file-review",
-  "version": "0.9.1",
+  "version": "0.9.2",
   "description": "Review DeepSeek Harness file changes in native sidebar tabs",
   "keywords": [
     "code-review",
@@ -55,7 +55,7 @@
     "fmt:check": "oxfmt --check",
     "lint": "oxlint",
     "lint:fix": "oxlint --fix",
-    "prepare": "husky",
+    "prepare": "npm run build",
     "check:readme-i18n": "node scripts/verify-readme-i18n.mjs",
     "update:readme-i18n": "node scripts/verify-readme-i18n.mjs --write",
     "bump:dsh": "node scripts/bump-dsh.mjs",

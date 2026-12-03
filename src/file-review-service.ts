@@ -9,6 +9,8 @@ import { TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import type {
   FileReviewAction,
   FileReviewChange,
+  FileReviewContextRequest,
+  FileReviewContextResult,
   FileReviewFileResult,
   FileReviewRequest,
   FileReviewResult,
@@ -400,4 +402,38 @@ export class FileReviewService extends TypertRemoteService {
       return { files }
     })
   }
+
+  /**
+   * Hand back one collapsed run of unchanged lines so the review panel can
+   * expand it. The run is addressed on the current file, so a file that moved
+   * on since the turn reports `stale` instead of showing the wrong lines.
+   */
+  async context(agent: Agent, request: FileReviewContextRequest): Promise<FileReviewContextResult> {
+    const cwd = sessionCwd(agent)
+    if (!Number.isInteger(request.start) || request.start < 1)
+      return { state: 'error', lines: [], reason: 'invalid start line' }
+    let image: FileImage
+    try {
+      image = await resolveFile(cwd, request.path)
+    } catch (error) {
+      return { state: 'error', lines: [], reason: reasonOf(error) }
+    }
+    if (image.kind === 'missing') return { state: 'missing', lines: [] }
+    const lines = splitTextLines(image.text)
+    const from = request.start - 1
+    const slice = lines.slice(from, from + request.count)
+    return slice.length === request.count
+      ? { state: 'ok', lines: slice }
+      : { state: 'stale', lines: slice }
+  }
+}
+
+/** Split file text the same way the review diff numbers its lines. */
+function splitTextLines(text: string): string[] {
+  if (text === '') return []
+  return (text.endsWith('\n') ? text.slice(0, -1) : text).split('\n')
+}
+
+function reasonOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
 }

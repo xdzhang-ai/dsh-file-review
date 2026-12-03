@@ -13,7 +13,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { Agent } from '@deepseek-ai/dsh-agent'
-import type { FileReviewChange, FileReviewRequest } from '../src/change-types.ts'
+import type {
+  FileReviewChange,
+  FileReviewContextRequest,
+  FileReviewRequest,
+} from '../src/change-types.ts'
 import { FileReviewService, transformFile } from '../src/file-review-service.ts'
 import { TYPERT } from '../src/typert.host.ts'
 import { TYPERT_REMOTE } from '../src/remote.ts'
@@ -47,6 +51,10 @@ async function status(agent: Agent, request: FileReviewRequest) {
 
 async function applyChange(agent: Agent, request: FileReviewRequest) {
   return FileReviewService.prototype.apply.call({} as FileReviewService, agent, request)
+}
+
+async function context(agent: Agent, request: FileReviewContextRequest) {
+  return FileReviewService.prototype.context.call({} as FileReviewService, agent, request)
 }
 
 describe('Host file-review change engine', () => {
@@ -512,8 +520,48 @@ describe('Host file-review change engine', () => {
 
   // 验证服务端与客户端发布一致的 status/apply 远程调用描述，并限定在 Agent 上下文。
   it('publishes matching strict Host and client Remote descriptors', () => {
-    expect(TYPERT.invocations.map((item) => item.method)).toEqual(['status', 'apply'])
+    expect(TYPERT.invocations.map((item) => item.method)).toEqual(['status', 'apply', 'context'])
     expect(TYPERT_REMOTE.descriptors).toEqual(TYPERT.invocations)
     expect(TYPERT.invocations.every((item) => item.scope?.context === 'agent')).toBe(true)
+  })
+
+  // 验证面板可以按“当前文件行号”取回被折叠的未更改行，而不是只能看到行数。
+  it('hands back one collapsed run of current file lines', async () => {
+    const root = await workspace()
+    await writeFile(join(root, 'a.txt'), 'one\ntwo\nthree\nfour\n')
+    const agent = fakeAgent(root)
+    expect(await context(agent, { path: 'a.txt', start: 2, count: 2 })).toEqual({
+      state: 'ok',
+      lines: ['two', 'three'],
+    })
+    expect(await context(agent, { path: 'a.txt', start: 4, count: 1 })).toEqual({
+      state: 'ok',
+      lines: ['four'],
+    })
+  })
+
+  // 验证本轮之后文件被改动导致行数不足时报 stale，且只返回仍可信的部分。
+  it('reports stale runs instead of inventing lines', async () => {
+    const root = await workspace()
+    await writeFile(join(root, 'a.txt'), 'one\ntwo\n')
+    const agent = fakeAgent(root)
+    expect(await context(agent, { path: 'a.txt', start: 2, count: 5 })).toEqual({
+      state: 'stale',
+      lines: ['two'],
+    })
+  })
+
+  // 验证文件已删除与越界路径分别返回 missing / error，而不是抛到客户端。
+  it('reports missing files and workspace escapes without throwing', async () => {
+    const root = await workspace()
+    const agent = fakeAgent(root)
+    expect(await context(agent, { path: 'gone.txt', start: 1, count: 3 })).toEqual({
+      state: 'missing',
+      lines: [],
+    })
+    const escape = await context(agent, { path: '../outside.txt', start: 1, count: 3 })
+    expect(escape.state).toBe('error')
+    expect(escape.lines).toEqual([])
+    expect(escape.reason).toContain('outside the session workspace')
   })
 })

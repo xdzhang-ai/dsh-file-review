@@ -2,7 +2,12 @@
 
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { RemoteResult, TypertRemoteContribution } from '@deepseek-ai/dsh-typert-protocol'
-import type { FileReviewRequest, FileReviewResult } from './change-types.ts'
+import type {
+  FileReviewContextRequest,
+  FileReviewContextResult,
+  FileReviewRequest,
+  FileReviewResult,
+} from './change-types.ts'
 import { FILE_REVIEW_INVOCATIONS, PACKAGE_NAME } from './typert-descriptors.ts'
 
 declare module '@deepseek-ai/dsh-typert-protocol' {
@@ -16,6 +21,10 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
         agentId: SessionId,
         request: FileReviewRequest,
       ) => Promise<RemoteResult<FileReviewResult>>
+      context: (
+        agentId: SessionId,
+        request: FileReviewContextRequest,
+      ) => Promise<RemoteResult<FileReviewContextResult>>
     }
   }
   interface TypertRemoteMap {
@@ -27,6 +36,10 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
       agentId: SessionId,
       request: FileReviewRequest,
     ) => Promise<RemoteResult<FileReviewResult>>
+    'fileReview/context': (
+      agentId: SessionId,
+      request: FileReviewContextRequest,
+    ) => Promise<RemoteResult<FileReviewContextResult>>
   }
   interface TypertRemoteScopeMap {
     'agent:fileReview/status': (
@@ -35,6 +48,9 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
     'agent:fileReview/apply': (
       request: FileReviewRequest,
     ) => Promise<RemoteResult<FileReviewResult>>
+    'agent:fileReview/context': (
+      request: FileReviewContextRequest,
+    ) => Promise<RemoteResult<FileReviewContextResult>>
   }
 }
 
