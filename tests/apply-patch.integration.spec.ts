@@ -1,7 +1,6 @@
 import { access, lstat, mkdir, mkdtemp, readFile, rm } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
-import * as FileTools from '@deepseek-ai/dsh-tool-fs'
 import { afterEach, describe, expect, it } from 'vitest'
 import { FileReviewService } from '../src/file-review-service.ts'
 import { markerFromContent } from '../src/ptc-marker.ts'
