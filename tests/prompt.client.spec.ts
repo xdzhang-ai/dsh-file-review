@@ -2,9 +2,12 @@
 
 import { Context } from '@deepseek-ai/cordis'
 import { afterEach, describe, expect, it } from 'vitest'
+import SessionData from '@deepseek-ai/dsh-session-data-persisted'
+import SessionProjections from '@deepseek-ai/dsh-session-projection'
+import Sessions from '@deepseek-ai/dsh-session-store'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import Tools from '@deepseek-ai/dsh-tools'
-import * as NativeExecutor from '@deepseek-ai/dsh-tool-executor-native'
+import * as NativeExecutor from '@deepseek-ai/dsh-tool-registry-native'
 import { apply, inject } from '../src/index.ts'
 
 let ctx: Context | undefined
@@ -18,7 +21,11 @@ describe('dsh-file-review node plugin', () => {
   // 验证插件挂载期间添加最终回复中的文件引用格式提示，卸载后移除该提示。
   it('registers final-response file-reference guidance only while mounted', async () => {
     ctx = new Context()
-    await ctx.plugin(SystemPrompt, { persona: '' })
+    // 0.3 的 SystemPrompt 注入 sessionProjections，未挂会话与投影时服务不会激活。
+    await ctx.plugin(SessionData).await()
+    await ctx.plugin(Sessions).await()
+    await ctx.plugin(SessionProjections).await()
+    await ctx.plugin(SystemPrompt, { persona: '' }).await()
     await ctx.plugin(Tools, {})
     await ctx.plugin(NativeExecutor).await()
     const mounted = ctx.plugin({ apply, inject })

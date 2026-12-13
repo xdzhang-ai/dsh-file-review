@@ -7,10 +7,12 @@ import Agents, { type Agent } from '@deepseek-ai/dsh-agent'
 import AgentLoop from '@deepseek-ai/dsh-agent-loop'
 import LocalFileSystem from '@deepseek-ai/dsh-fs-local'
 import Llm, { ToolCallId } from '@deepseek-ai/dsh-llm'
-import Sessions, { SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
+import Sessions from '@deepseek-ai/dsh-session-store'
+import SessionData from '@deepseek-ai/dsh-session-data-persisted'
 import SessionProjections from '@deepseek-ai/dsh-session-projection'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
-import * as NativeExecutor from '@deepseek-ai/dsh-tool-executor-native'
+import * as NativeRegistry from '@deepseek-ai/dsh-tool-registry-native'
 import * as FileTools from '@deepseek-ai/dsh-tool-fs'
 import Tools from '@deepseek-ai/dsh-tools'
 import WorkingDirectory from '@deepseek-ai/dsh-working-directory'
@@ -19,17 +21,17 @@ import * as FileReview from '../src/index.ts'
 /** 使用实际的 Session、Agent 和文件工具执行测试。 */
 export async function createHost(cwd: string): Promise<{ ctx: Context; agent: Agent }> {
   const ctx = new Context()
+  await ctx.plugin(SessionData).await()
   await ctx.plugin(Sessions).await()
   await ctx.plugin(SessionProjections).await()
   await ctx.plugin(Agents).await()
   await ctx.plugin(Llm).await()
   await ctx.plugin(SystemPrompt).await()
   await ctx.plugin(Tools).await()
-  await ctx.plugin(NativeExecutor).await()
+  await ctx.plugin(NativeRegistry).await()
   await ctx.plugin(AgentLoop).await()
   await ctx.plugin(LocalFileSystem, { cwd }).await()
   await ctx.plugin(WorkingDirectory).await()
-  await ctx.plugin(FileTools).await()
   const bundle = z
     .array(
       z.object({
@@ -45,7 +47,14 @@ export async function createHost(cwd: string): Promise<{ ctx: Context; agent: Ag
   if (patchTool?.name !== '@deepseek-ai/dsh-tool-fs') {
     throw new Error('插件安装配置缺少官方 apply_patch 工具')
   }
-  await ctx.plugin(FileTools, FileTools.Config(patchTool.config)).await()
+  // 0.3 起重复注册同名工具会直接拒绝，这里按插件安装配置挂载一次，
+  // 并为测试补上 write/edit（apply_patch 随 edit 默认启用）。
+  await ctx
+    .plugin(
+      FileTools,
+      FileTools.Config({ ...(patchTool.config as object), write: true, edit: true }),
+    )
+    .await()
   await ctx.plugin(FileReview).await()
   const handle = await ctx.agents.create({ sessionId: SessionId(randomUUID()), meta: { cwd } })
   return { ctx, agent: handle.agent }

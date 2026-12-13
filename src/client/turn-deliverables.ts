@@ -9,8 +9,12 @@ import type {
   ConversationNodeDefinition,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { MarkdownFileMentions } from '@deepseek-ai/dsh-client-ui-primitives'
-import { isAppendSurfaceEvent } from '@deepseek-ai/dsh-session/surface'
-import type {} from '@deepseek-ai/dsh-tool-executor-ptc/client'
+import type { SessionEvent } from '@deepseek-ai/dsh-session'
+
+// 0.3 把 isAppendSurfaceEvent 从 './surface' 子路径并入包根，而包根带 node 侧依赖、无法打进
+// 浏览器包；它等价于「surfaceOp 恰为 append」，这里按同一语义内联，避免运行时依赖宿主模块表。
+const isAppendSurfaceEvent = (event: SessionEvent): boolean => event.surfaceOp === 'append'
+import type {} from '@deepseek-ai/dsh-tool-registry-ptc/client'
 import type { ProducedFileDiff, ProducedFileReview } from '../change-types.ts'
 import { markerFromContent, type PtcFileReviewMarker } from '../ptc-marker.ts'
 
